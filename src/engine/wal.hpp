@@ -46,8 +46,7 @@ class wal_writer final {
   wal_writer &operator=(wal_writer &&) noexcept;
   ~wal_writer() noexcept;
 
-  [[nodiscard]] static std::expected<wal_writer, core::status> open(std::filesystem::path path,
-                                                                    std::uint64_t capacity) noexcept;
+  [[nodiscard]] static std::expected<wal_writer, core::status> open(std::filesystem::path path, std::uint64_t capacity) noexcept;
 
   [[nodiscard]] std::expected<std::uint64_t, core::status> append(const wal_entry &entry) noexcept;
 

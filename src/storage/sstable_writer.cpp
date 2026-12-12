@@ -1,6 +1,4 @@
 #include "storage/sstable_writer.hpp"
-#include <memory>
-#include <ranges>
 #include "core/assert.hpp"
 #include "core/serialization/buffer_writer.hpp"
 #include "core/status.hpp"
@@ -53,11 +51,12 @@ std::expected<void, core::status> sstable_writer::add(std::string_view encoded_i
   // don't let data_block grow over max target size.
   // add a new index entry and reset data block state (need an separate arena probably)
   if (data_block_size_bytes_ + entry_size >= options_.target_block_size_ + options_.max_entry_size_) {
-    index_entries_.emplace_back(sstable_index_entry{
+    index_entries_[data_block_count_] = sstable_index_entry{
         .smallest_key_ = data_block_smallest_key_,
         .data_block_offset_ = data_block_offset_relative_to_zero_,
         .data_block_size_ = data_block_span_writer_.bytes_written(),
-    });
+    };
+
     // flush the block
     if (auto status = file_.write(core::to_string_view(data_block_span_), data_block_offset_relative_to_zero_); !status) {
       return core::unexpected(status.error());
@@ -68,6 +67,7 @@ std::expected<void, core::status> sstable_writer::add(std::string_view encoded_i
     data_block_size_bytes_ = 0;
     data_block_entries_count_ = 0;
     data_block_smallest_key_ = std::string{};
+    data_block_count_++;
   }
 
   // encode kv_entry into a block

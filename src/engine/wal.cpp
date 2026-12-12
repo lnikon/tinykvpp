@@ -27,8 +27,8 @@ std::string_view wal_entry::encode(core::scratch_arena &arena) const noexcept {
   std::memset(buf, 0, buffer_size);
 
   // record_len counts evertyhing that comes after record_len(u32) + crc32(u32) fields.
-  const std::uint32_t record_len = buffer_size - static_cast<std::uint32_t>(sizeof(std::uint32_t)) -
-                                   static_cast<std::uint32_t>(sizeof(std::uint32_t));
+  const std::uint32_t record_len =
+      buffer_size - static_cast<std::uint32_t>(sizeof(std::uint32_t)) - static_cast<std::uint32_t>(sizeof(std::uint32_t));
   // The actual record starts after record_len(u32) + crc32(u32) fields.
   const std::uint32_t record_offset = sizeof(std::uint32_t) + sizeof(std::uint32_t);
 
@@ -52,9 +52,7 @@ std::string_view wal_entry::encode(core::scratch_arena &arena) const noexcept {
   cursor += value_size;
 
   const std::uint32_t crc32_checksum =
-      core::crc32{}
-          .update({reinterpret_cast<const std::byte *>(buf) + record_offset, buffer_size - record_offset})
-          .finalize();
+      core::crc32{}.update({reinterpret_cast<const std::byte *>(buf) + record_offset, buffer_size - record_offset}).finalize();
   std::memcpy(buf + sizeof(record_len), &crc32_checksum, sizeof(crc32_checksum));
 
   return {buf, buffer_size};
@@ -81,15 +79,12 @@ std::expected<wal_entry, core::status> wal_entry::decode(std::string_view &encod
 
   const std::uint32_t record_offset = sizeof(record_len) + sizeof(stored_crc32);
   if (record_len + record_offset > encoded.size()) {
-    std::println("wal_entry::decode: not enough bytes to encode. needed={}, given={}", record_len + record_offset,
-                 encoded.size());
+    std::println("wal_entry::decode: not enough bytes to encode. needed={}, given={}", record_len + record_offset, encoded.size());
     return core::unexpected(core::status_code::corrupted);
   }
 
   const std::uint32_t computed_crc32 =
-      core::crc32{}
-          .update({reinterpret_cast<const std::byte *>(encoded.data()) + record_offset, record_len})
-          .finalize();
+      core::crc32{}.update({reinterpret_cast<const std::byte *>(encoded.data()) + record_offset, record_len}).finalize();
   if (stored_crc32 != computed_crc32) {
     std::println("wal_entry::decode: crc32 mismatch. stored={}, computed={}", stored_crc32, computed_crc32);
     return core::unexpected(core::status_code::corrupted);
@@ -115,8 +110,7 @@ std::expected<wal_entry, core::status> wal_entry::decode(std::string_view &encod
   std::memcpy(&value_len, cursor, sizeof(value_len));
   cursor += sizeof(value_len);
 
-  if (const char *payload_end = encoded.data() + record_offset + record_len;
-      cursor + key_len + value_len > payload_end) {
+  if (const char *payload_end = encoded.data() + record_offset + record_len; cursor + key_len + value_len > payload_end) {
     return core::unexpected(core::status_code::corrupted);
   }
 
@@ -133,9 +127,7 @@ std::expected<wal_entry, core::status> wal_entry::decode(std::string_view &encod
 // wal_writer
 // =============================================================================
 wal_writer::wal_writer(wal_writer &&other) noexcept
-    : file_{std::exchange(other.file_, {})},
-      capacity_{std::exchange(other.capacity_, 0)},
-      scratch_arena_{std::move(other.scratch_arena_)} {}
+    : file_{std::exchange(other.file_, {})}, capacity_{std::exchange(other.capacity_, 0)}, scratch_arena_{std::move(other.scratch_arena_)} {}
 
 wal_writer &wal_writer::operator=(wal_writer &&other) noexcept {
   if (this == &other) {
@@ -181,9 +173,7 @@ std::expected<void, core::status> wal_writer::close() noexcept { return file_.cl
 // wal_reader
 // =============================================================================
 wal_reader::wal_reader(wal_reader &&other) noexcept
-    : file_{std::move(other.file_)},
-      scratch_arena_{std::move(other.scratch_arena_)},
-      wal_view_{std::exchange(other.wal_view_, {})} {}
+    : file_{std::move(other.file_)}, scratch_arena_{std::move(other.scratch_arena_)}, wal_view_{std::exchange(other.wal_view_, {})} {}
 
 wal_reader &wal_reader::operator=(wal_reader &&other) noexcept {
   if (this == &other) {
@@ -226,7 +216,7 @@ std::expected<wal_reader, core::status> wal_reader::open(std::filesystem::path p
   while (total < file_size.value()) {
     auto chunk = file->read({buf + total, file_size.value() - total}, total);
     if (!chunk) {
-      return core::unexpected(file.error());
+      return core::unexpected(chunk.error());
     }
     total += chunk.value();
   }
@@ -239,9 +229,7 @@ std::expected<wal_reader, core::status> wal_reader::open(std::filesystem::path p
   return result;
 }
 
-[[nodiscard]] std::expected<wal_entry, core::status> wal_reader::read() noexcept {
-  return wal_entry::decode(wal_view_);
-}
+[[nodiscard]] std::expected<wal_entry, core::status> wal_reader::read() noexcept { return wal_entry::decode(wal_view_); }
 
 [[nodiscard]] std::expected<void, core::status> wal_reader::close() noexcept { return file_.close(); }
 

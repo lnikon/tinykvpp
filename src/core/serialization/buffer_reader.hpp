@@ -71,11 +71,12 @@ class buffer_reader final {
   }
 
   [[nodiscard]] auto read_bytes(const std::size_t count, std::span<const std::byte> &out) noexcept -> buffer_reader & {
-    if (has_error()) {
+    if (error_) {
       return *this;
     }
     if (count + cursor_ > buffer_.size()) {
       error_ = core::status_code::buffer_overflow;
+      return *this;
     }
     out = buffer_.subspan(cursor_, count);
     cursor_ += count;

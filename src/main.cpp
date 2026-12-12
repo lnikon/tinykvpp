@@ -14,8 +14,7 @@ namespace fr = frankie;
 namespace {
 
 [[nodiscard]] std::vector<std::string_view> tokenize(std::string_view line) noexcept {
-  auto view = line | std::views::split(' ') |
-              std::views::transform([](auto &&range) { return std::string_view(range.begin(), range.end()); }) |
+  auto view = line | std::views::split(' ') | std::views::transform([](auto &&range) { return std::string_view(range.begin(), range.end()); }) |
               std::views::filter([](std::string_view tok) { return !tok.empty(); });
   return {view.begin(), view.end()};
 }

@@ -1,11 +1,10 @@
-#include <optional>
+#include <algorithm>
 #include <print>
 #include <utility>
 
 #include "core/status.hpp"
 #include "engine/engine.hpp"
 #include "storage/memtable.hpp"
-#include "storage/sstable_writer.hpp"
 
 namespace frankie::engine {
 
@@ -82,10 +81,6 @@ std::expected<void, core::status> engine::put(std::string_view key, std::string_
     return status;
   }
 
-  if (auto status = rotate_memtable(); !status) {
-    return status;
-  }
-
   return {};
 }
 
@@ -96,26 +91,6 @@ std::expected<std::string_view, core::status> engine::get(std::string_view key) 
       return core::unexpected(core::status_code::not_found);
     }
     return entry->value_;
-  }
-
-  if (memtable_immutable_) {
-    entry = memtable_immutable_->get(key);
-    if (entry) {
-      if (entry->tombstone_) {
-        return core::unexpected(core::status_code::not_found);
-      }
-      return entry->value_;
-    }
-  }
-
-  for (auto &segment : segments_) {
-    entry = segment.get_kv_entry(key);
-    if (entry) {
-      if (entry->tombstone_) {
-        return core::unexpected(core::status_code::not_found);
-      }
-      return entry->value_;
-    }
   }
 
   return core::unexpected(core::status_code::not_found);
@@ -138,10 +113,6 @@ std::expected<void, core::status> engine::del(std::string_view key) noexcept {
     return status;
   }
 
-  if (auto status = rotate_memtable(); !status) {
-    return status;
-  }
-
   return {};
 }
 
@@ -149,33 +120,6 @@ std::expected<void, core::status> engine::del(std::string_view key) noexcept {
 void engine::scan(std::string_view range_start_key, std::string_view range_end_key) noexcept {
   (void)range_start_key;
   (void)range_end_key;
-}
-
-std::expected<void, core::status> engine::rotate_memtable() noexcept {
-  if (memtable_active_.bytes_allocated() <= memtable_active_.capacity()) {
-    return {};
-  }
-
-  // TODO(lnikon): Should be arena based. Temporary workaround until manifest is rerady. Latest segment ID should be recovered from the manifest.
-  std::filesystem::path segment_path{std::format("segment_{}.sst", latest_segment_id_++)};
-  auto segment_file = core::random_access_file::create_exclusive(segment_path);
-  if (!segment_file) {
-    return core::unexpected(segment_file.error());
-  }
-
-  if (const auto status = storage::sstable_writer::flush(memtable_active_, std::move(*segment_file), storage::sstable_writer_options{}); !status) {
-    return status;
-  }
-
-  memtable_immutable_.emplace(std::move(memtable_active_));
-  memtable_active_ = storage::memtable::create(config_.memtable_capacity_);
-
-  if (const auto status = wal_.truncate(); !status) {
-    // TODO(lnikon): Need a fallback strategy e.g. move current wal into wal.old1 and create a new wal
-    return status;
-  }
-
-  return {};
 }
 
 std::uint64_t engine::get_next_sequence() noexcept { return sequence_++; }

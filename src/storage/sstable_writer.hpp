@@ -91,6 +91,7 @@ class sstable_writer final {
   std::uint64_t data_block_size_bytes_{0};
   std::uint64_t data_block_entries_count_{0};
   std::string data_block_smallest_key_;
+  std::uint64_t data_block_count_{0};
 
   // global data block state
   std::uint64_t data_block_offset_relative_to_zero_{0};

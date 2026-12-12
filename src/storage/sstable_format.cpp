@@ -109,10 +109,18 @@ std::expected<sstable_data_block_header, core::status> sstable_data_block_header
 }
 
 /// Data block
-std::expected<void, core::status> sstable_data_block::encode(core::buffer_writer &writer) const noexcept {}
+std::expected<void, core::status> sstable_data_block::encode(core::buffer_writer &writer) const noexcept {
+  (void)writer;
+  return core::unexpected(core::status_code::not_implemented);
+}
 
 std::expected<sstable_data_block, core::status> sstable_data_block::decode(core::buffer_reader &reader, core::arena &arena,
-                                                                           const sstable_data_block_header &header) noexcept {}
+                                                                           const sstable_data_block_header &header) noexcept {
+  (void)reader;
+  (void)arena;
+  (void)header;
+  return core::unexpected(core::status_code::not_implemented);
+}
 
 std::uint64_t sstable_data_block::calculate_entry_size(std::string_view ikey, std::string_view value) noexcept {
   return (sizeof(std::uint64_t) * 2) + ikey.size() + value.size();
@@ -120,10 +128,13 @@ std::uint64_t sstable_data_block::calculate_entry_size(std::string_view ikey, st
 
 /// Index
 std::expected<void, core::status> sstable_index_entry::encode(core::buffer_writer &writer) const noexcept {
+  (void)writer;
   return core::unexpected(core::status_code::not_implemented);
 }
 
 std::expected<std::span<sstable_index_entry>, core::status> sstable_index_entry::decode(core::buffer_reader &reader, core::arena &arena) noexcept {
+  (void)reader;
+  (void)arena;
   return core::unexpected(core::status_code::not_implemented);
 }
 
@@ -133,9 +144,13 @@ std::expected<void, core::status> sstable_index::encode(core::buffer_writer &wri
       return result;
     }
   }
+  return core::unexpected(core::status_code::corrupted);
 }
 
 std::expected<std::span<sstable_index_entry>, core::status> sstable_index::decode(core::buffer_reader &reader, core::arena &arena) noexcept {
+  (void)reader;
+  (void)arena;
+  return core::unexpected(core::status_code::not_implemented);
   // TODO(lnikon) No idea at the moment how to do this
   // std::uint32_t entries_count{0};
   // if (auto result = reader.read(entries_count).error(); !result) {

@@ -8,7 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    add_compile_options(
+  add_compile_options(
         -Wall
         -Wextra
         -Wpedantic
@@ -58,7 +58,7 @@ set(STORAGE_SRC
     src/storage/sstable_writer.cpp
     src/storage/sstable_reader.cpp
     src/storage/sstable_format.cpp
-    src/storage/segment.cpp
+    # src/storage/segment.cpp  # Unfinished, does not compile. See ROADMAP.md.
 )
 set(ENGINE_SRC src/engine/engine.cpp src/engine/wal.cpp)
 
@@ -74,16 +74,11 @@ target_link_libraries(frankie_lib PUBLIC openssl::openssl)
 add_executable(frankie ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
 target_link_libraries(frankie frankie_lib)
 
-if(GTest_FOUND)
-    enable_testing()
-    # add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/test)
-    message(STATUS "GTest found - testing enabled")
-else()
-    message(STATUS "GTest not found - testing disabled")
-endif()
+enable_testing()
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/test)
 
 if(benchmark_FOUND)
-    message(STATUS "GoogleBenchmark found - benchmarks are enabled")
+  message(STATUS "GoogleBenchmark found - benchmarks are enabled")
 else()
-    message(STATUS "GoogleBenchmark not found - benchmarks are disabled")
+  message(STATUS "GoogleBenchmark not found - benchmarks are disabled")
 endif()
