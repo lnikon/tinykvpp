@@ -2,6 +2,7 @@
 #include <print>
 #include <utility>
 
+#include "core/growable_buffer.hpp"
 #include "core/status.hpp"
 #include "engine/engine.hpp"
 #include "storage/memtable.hpp"
@@ -9,48 +10,61 @@
 namespace frankie::engine {
 
 std::expected<engine, core::status> engine::create(core::config config) noexcept {
-  storage::memtable memtable_active = storage::memtable::create(config.memtable_capacity_);
-  std::uint64_t max_sequence_number = 0;
-  auto reader = wal_reader::open(config.wal_path_);
-  if (!reader) {
-    // not_found = no WAL on disk yet (first start). eof = WAL exists but is
-    // empty. Both are clean-start cases; anything else is a real failure that
-    // must propagate so the caller doesn't silently lose existing entries.
-    if (reader.error().code_ != core::status_code::not_found && reader.error().code_ != core::status_code::eof) [[unlikely]] {
-      std::println("engine::create: failed to open WAL reader. path={}, status={}", config.wal_path_.c_str(), core::to_cstring(reader.error().code_));
-      return core::unexpected(reader.error());
-    }
-  } else {
-    std::expected<wal_entry, core::status> entry{core::unexpected(core::status_code::eof)};
-    while ((entry = reader->read())) {
-      const auto &wal_entry = entry.value();
+  auto memtable_active = storage::memtable::create(config.memtable_capacity_);
+  auto wal_buffer_or = core::growable_buffer::create(config.wal_capacity_);
+  if (!wal_buffer_or) {
+    return core::unexpected(wal_buffer_or.error());
+  }
 
-      switch (wal_entry.operation_) {
-        case wal_operation::put:
-          if (auto status = memtable_active.put(wal_entry.key_, wal_entry.value_, wal_entry.sequence_, wal_entry.tombstone_); !status) {
-            return core::unexpected(status.error());
-          }
-          break;
-        case wal_operation::del:
-          if (auto status = memtable_active.put(wal_entry.key_, "", wal_entry.sequence_, wal_entry.tombstone_); !status) {
-            return core::unexpected(status.error());
-          }
-          break;
-        default:
-          FR_VERIFY_MSG(false, "missing handler for WAL operation");
-          break;
+  std::uint64_t max_sequence_number = 0;
+  {
+    auto reader_or = wal_reader::open(config.wal_path_, *wal_buffer_or);
+    if (!reader_or) {
+      // status_code::not_found = no WAL on disk yet. Should happen on first start.
+      // status_code::eof = WAL exists but is empty e.g. no put was executed.
+      // Both are clean start cases.
+      // Anything else is a real failure that.
+      // TODO(lnikon): Two options exist here:
+      // (1) Stop processing entries. Retrun the status. Creator of engine should decide whether to continue or not.
+      // (2) Skip faulty records.
+      // Both options can be configurable. Will go by (1) for now.
+      if (reader_or.error().code_ != core::status_code::not_found && reader_or.error().code_ != core::status_code::eof) [[unlikely]] {
+        std::println("engine::create: failed to open WAL reader. path={}, status={}", config.wal_path_.c_str(),
+                     core::to_cstring(reader_or.error().code_));
+        return core::unexpected(reader_or.error());
+      }
+    } else {
+      std::expected<wal_entry, core::status> entry_or = reader_or->read();
+      while (entry_or) {
+        const auto &entry = *entry_or;
+        switch (entry.operation_) {
+          case wal_operation::put:
+            if (auto status = memtable_active.put(entry.key_, entry.value_, entry.sequence_, entry.tombstone_); !status) {
+              return core::unexpected(status.error());
+            }
+            break;
+          case wal_operation::del:
+            if (auto status = memtable_active.put(entry.key_, "", entry.sequence_, entry.tombstone_); !status) {
+              return core::unexpected(status.error());
+            }
+            break;
+          default:
+            FR_VERIFY_MSG(false, "missing handler for WAL operation");
+            break;
+        }
+
+        max_sequence_number = std::max(max_sequence_number, entry.sequence_);
       }
 
-      max_sequence_number = std::max(max_sequence_number, wal_entry.sequence_);
-    }
-
-    if (entry.error().code_ != core::status_code::eof) [[unlikely]] {
-      std::println("engine::create: failed to recover WAL. path={}, status={}", config.wal_path_.c_str(), core::to_cstring(entry.error().code_));
-      return core::unexpected(entry.error());
+      if (entry_or.error().code_ != core::status_code::eof) [[unlikely]] {
+        std::println("engine::create: failed to recover WAL. path={}, status={}", config.wal_path_.c_str(), core::to_cstring(entry_or.error().code_));
+        return core::unexpected(entry_or.error());
+      }
     }
   }
 
-  auto writer = wal_writer::open(config.wal_path_, config.wal_capacity_);
+  wal_buffer_or->clear();
+  auto writer = wal_writer::open(config.wal_path_, std::move(*wal_buffer_or));
   if (!writer) {
     std::println("engine::create: failed to open WAL writer. path={}", config.wal_path_.c_str());
     return core::unexpected(writer.error());
@@ -60,7 +74,7 @@ std::expected<engine, core::status> engine::create(core::config config) noexcept
   result.config_ = std::move(config);
   result.sequence_ = max_sequence_number + 1;
   result.memtable_active_ = std::move(memtable_active);
-  result.wal_ = std::move(writer.value());
+  result.wal_ = std::move(*writer);
   return result;
 }
 

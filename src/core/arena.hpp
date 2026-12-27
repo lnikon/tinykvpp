@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cstdint>
+#include <cstdint>  // std::uint64_t
 
 namespace frankie::core {
 
@@ -27,6 +27,17 @@ namespace detail {
 }  // namespace detail
 
 class arena final {
+  // Pointer to currently active block.
+  arena_block *current_ = nullptr;
+  // Default capacity of a block (excluding metadata).
+  std::uint64_t default_block_size_ = kDefaultBlockSize;
+  // Capacity of the current block (excluding metadata).
+  std::uint64_t current_block_size_{0};
+  // Offset (number of bytes used) within currently active block.
+  std::uint64_t offset_ = 0;
+  // Total bytes allocated for all blocks including the metadata.
+  std::uint64_t bytes_allocated_ = 0;
+
  public:
   arena() = default;
   arena(const arena &) = delete;
@@ -42,21 +53,9 @@ class arena final {
 
   void destroy() noexcept;
 
-  arena& reset() noexcept;
+  arena &reset() noexcept;
 
   [[nodiscard]] std::uint64_t bytes_allocated() const noexcept;
-
- private:
-  // Pointer to currently active block.
-  arena_block *current_ = nullptr;
-  // Default capacity of a block (excluding metadata).
-  std::uint64_t default_block_size_ = kDefaultBlockSize;
-  // Capacity of the current block (excluding metadata).
-  std::uint64_t current_block_size_{0};
-  // Offset (number of bytes used) within currently active block.
-  std::uint64_t offset_ = 0;
-  // Total bytes allocated for all blocks including the metadata.
-  std::uint64_t bytes_allocated_ = 0;
 };
 
 }  // namespace frankie::core

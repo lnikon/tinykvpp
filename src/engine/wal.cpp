@@ -5,8 +5,9 @@
 
 #include "core/crc32.hpp"
 #include "core/fs.hpp"
-#include "core/scratch_arena.hpp"
+#include "core/growable_buffer.hpp"
 #include "core/status.hpp"
+#include "core/views.hpp"
 #include "engine/wal.hpp"
 
 namespace frankie::engine {
@@ -16,14 +17,14 @@ namespace frankie::engine {
 // Wire format: record_len: u32 | crc32: u32   | operation: u8  | sequence: u64
 //              tombstone: u8   | key_len: u32 | value_len: u32 | key_bytes: u8[] | value_bytes: u8[]
 // =============================================================================
-std::string_view wal_entry::encode(core::scratch_arena &arena) const noexcept {
-  arena.reset();
+std::string_view wal_entry::encode(core::growable_buffer &buffer) const noexcept {
+  buffer.clear();
 
   const auto key_size = static_cast<std::uint32_t>(key_.size());
   const auto value_size = static_cast<std::uint32_t>(value_.size());
 
   const std::uint32_t buffer_size = kMetadataSize + key_size + value_size;
-  auto *buf = arena.allocate(buffer_size);
+  auto *buf = buffer.extend(buffer_size);
   std::memset(buf, 0, buffer_size);
 
   // record_len counts evertyhing that comes after record_len(u32) + crc32(u32) fields.
@@ -126,8 +127,7 @@ std::expected<wal_entry, core::status> wal_entry::decode(std::string_view &encod
 // =============================================================================
 // wal_writer
 // =============================================================================
-wal_writer::wal_writer(wal_writer &&other) noexcept
-    : file_{std::exchange(other.file_, {})}, capacity_{std::exchange(other.capacity_, 0)}, scratch_arena_{std::move(other.scratch_arena_)} {}
+wal_writer::wal_writer(wal_writer &&other) noexcept : file_{std::exchange(other.file_, {})}, wal_buffer_{std::move(other.wal_buffer_)} {}
 
 wal_writer &wal_writer::operator=(wal_writer &&other) noexcept {
   if (this == &other) {
@@ -137,15 +137,14 @@ wal_writer &wal_writer::operator=(wal_writer &&other) noexcept {
   (void)file_.close();
 
   file_ = std::exchange(other.file_, {});
-  capacity_ = std::exchange(other.capacity_, 0);
-  scratch_arena_ = std::move(other.scratch_arena_);
+  wal_buffer_ = std::move(other.wal_buffer_);
 
   return *this;
 }
 
 wal_writer::~wal_writer() noexcept = default;
 
-std::expected<wal_writer, core::status> wal_writer::open(std::filesystem::path path, std::uint64_t capacity) noexcept {
+std::expected<wal_writer, core::status> wal_writer::open(std::filesystem::path path, core::growable_buffer wal_buffer) noexcept {
   auto file = core::append_only_file::open(std::move(path));
   if (!file) {
     return core::unexpected(file.error());
@@ -154,12 +153,12 @@ std::expected<wal_writer, core::status> wal_writer::open(std::filesystem::path p
   std::expected<wal_writer, core::status> result;
   result.emplace();
   result->file_ = std::move(file.value());
-  result->capacity_ = capacity;
+  result->wal_buffer_ = std::move(wal_buffer);
   return result;
 }
 
 std::expected<std::uint64_t, core::status> wal_writer::append(const wal_entry &entry) noexcept {
-  const auto encoded_entry = entry.encode(scratch_arena_);
+  const auto encoded_entry = entry.encode(wal_buffer_);
   return file_.append_fsync(encoded_entry);
 }
 
@@ -172,8 +171,7 @@ std::expected<void, core::status> wal_writer::close() noexcept { return file_.cl
 // =============================================================================
 // wal_reader
 // =============================================================================
-wal_reader::wal_reader(wal_reader &&other) noexcept
-    : file_{std::move(other.file_)}, scratch_arena_{std::move(other.scratch_arena_)}, wal_view_{std::exchange(other.wal_view_, {})} {}
+wal_reader::wal_reader(wal_reader &&other) noexcept : file_{std::move(other.file_)}, wal_view_{std::exchange(other.wal_view_, {})} {}
 
 wal_reader &wal_reader::operator=(wal_reader &&other) noexcept {
   if (this == &other) {
@@ -183,7 +181,6 @@ wal_reader &wal_reader::operator=(wal_reader &&other) noexcept {
   (void)file_.close();
 
   file_ = std::move(other.file_);
-  scratch_arena_ = std::move(other.scratch_arena_);
   wal_view_ = std::exchange(other.wal_view_, {});
 
   return *this;
@@ -191,7 +188,7 @@ wal_reader &wal_reader::operator=(wal_reader &&other) noexcept {
 
 wal_reader::~wal_reader() noexcept = default;
 
-std::expected<wal_reader, core::status> wal_reader::open(std::filesystem::path path) noexcept {
+std::expected<wal_reader, core::status> wal_reader::open(std::filesystem::path path, core::growable_buffer &wal_buffer) noexcept {
   auto file = core::random_access_file::open_read(std::move(path));
   if (!file) {
     return core::unexpected(file.error());
@@ -202,30 +199,23 @@ std::expected<wal_reader, core::status> wal_reader::open(std::filesystem::path p
     return core::unexpected(file_size.error());
   }
   if (file_size.value() == 0) {
-    // Empty WAL — nothing to recover. Caller proceeds as if no log existed.
+    // Empty WAL — nothing to recover.
     return core::unexpected(core::status_code::eof);
   }
 
-  core::scratch_arena scratch_arena;
-  char *buf = scratch_arena.allocate(file_size.value());
-
-  // Slurp the entire file. Loop on short reads — pread on a regular file only
-  // returns short at EOF, which here means the file shrank between size() and
-  // read() (a race or truncation): treat as recovery failure.
-  std::uint64_t total = 0;
-  while (total < file_size.value()) {
-    auto chunk = file->read({buf + total, file_size.value() - total}, total);
-    if (!chunk) {
-      return core::unexpected(chunk.error());
+  std::uint64_t bytes_read_total = 0;
+  while (bytes_read_total < file_size.value()) {
+    auto bytes_read = file->read(wal_buffer.bytes().subspan(bytes_read_total, file_size.value() - bytes_read_total), bytes_read_total);
+    if (!bytes_read) {
+      return core::unexpected(bytes_read.error());
     }
-    total += chunk.value();
+    bytes_read_total += bytes_read.value();
   }
 
   std::expected<wal_reader, core::status> result;
   result.emplace();
   result->file_ = std::move(file.value());
-  result->scratch_arena_ = std::move(scratch_arena);
-  result->wal_view_ = {buf, file_size.value()};
+  result->wal_view_ = core::to_string_view(wal_buffer.bytes());
   return result;
 }
 

@@ -45,7 +45,7 @@ find_package(GTest REQUIRED)
 
 set(CORE_SRC
     src/core/arena.cpp
-    src/core/scratch_arena.cpp
+    src/core/growable_buffer.cpp
     src/core/simd.cpp
     src/core/crc32.cpp
     src/core/fs.cpp
@@ -58,7 +58,6 @@ set(STORAGE_SRC
     src/storage/sstable_writer.cpp
     src/storage/sstable_reader.cpp
     src/storage/sstable_format.cpp
-    # src/storage/segment.cpp  # Unfinished, does not compile. See ROADMAP.md.
 )
 set(ENGINE_SRC src/engine/engine.cpp src/engine/wal.cpp)
 

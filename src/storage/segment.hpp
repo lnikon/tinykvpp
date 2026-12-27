@@ -6,7 +6,7 @@
 #include <string_view>
 
 #include "core/arena.hpp"
-#include "core/scratch_arena.hpp"
+#include "core/growable_buffer.hpp"
 #include "core/status.hpp"
 #include "storage/memtable.hpp"
 #include "storage/sstable_format.hpp"

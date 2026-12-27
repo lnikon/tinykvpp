@@ -17,5 +17,6 @@ std::span<std::byte> to_writable_span(std::span<char> span) noexcept;
 
 // to_string_view converts std::byte span into a std::string_view
 [[nodiscard]] auto to_string_view(std::span<const std::byte> span) noexcept -> std::string_view;
+[[nodiscard]] auto to_string_view(std::span<const char> span) noexcept -> std::string_view;
 
 }  // namespace frankie::core

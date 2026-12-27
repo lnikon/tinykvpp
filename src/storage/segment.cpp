@@ -1,7 +1,7 @@
 #include "storage/segment.hpp"
 #include "core/assert.hpp"
 #include "core/fs.hpp"
-#include "core/scratch_arena.hpp"
+#include "core/growable_buffer.hpp"
 #include "core/status.hpp"
 #include "storage/memtable.hpp"
 #include "storage/sstable_format.hpp"
