@@ -34,8 +34,8 @@ std::expected<engine, core::status> engine::create(core::config config) noexcept
         return core::unexpected(reader_or.error());
       }
     } else {
-      std::expected<wal_entry, core::status> entry_or = reader_or->read();
-      while (entry_or) {
+      std::expected<wal_entry, core::status> entry_or = core::unexpected(core::status_code::eof);
+      while ((entry_or = reader_or->read())) {
         const auto &entry = *entry_or;
         switch (entry.operation_) {
           case wal_operation::put:

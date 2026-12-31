@@ -35,6 +35,7 @@ growable_buffer::~growable_buffer() noexcept {
   if (ptr == nullptr) {
     return core::unexpected(core::status_code::out_of_memory);
   }
+  result.size_ = 0;
   return result;
 }
 

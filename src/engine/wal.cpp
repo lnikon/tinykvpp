@@ -3,6 +3,7 @@
 #include <print>
 #include <utility>
 
+#include "core/assert.hpp"
 #include "core/crc32.hpp"
 #include "core/fs.hpp"
 #include "core/growable_buffer.hpp"
@@ -14,8 +15,8 @@ namespace frankie::engine {
 
 // =============================================================================
 // wal_entry
-// Wire format: record_len: u32 | crc32: u32   | operation: u8  | sequence: u64
-//              tombstone: u8   | key_len: u32 | value_len: u32 | key_bytes: u8[] | value_bytes: u8[]
+// Wire format: record_len: u32 | crc32:   u32 | operation: u8  | sequence:  u64
+//              tombstone:  u8  | key_len: u32 | value_len: u32 | key_bytes: u8[] | value_bytes: u8[]
 // =============================================================================
 std::string_view wal_entry::encode(core::growable_buffer &buffer) const noexcept {
   buffer.clear();
@@ -27,7 +28,7 @@ std::string_view wal_entry::encode(core::growable_buffer &buffer) const noexcept
   auto *buf = buffer.extend(buffer_size);
   std::memset(buf, 0, buffer_size);
 
-  // record_len counts evertyhing that comes after record_len(u32) + crc32(u32) fields.
+  // Record_len counts everything that comes after record_len(u32) + crc32(u32) fields.
   const std::uint32_t record_len =
       buffer_size - static_cast<std::uint32_t>(sizeof(std::uint32_t)) - static_cast<std::uint32_t>(sizeof(std::uint32_t));
   // The actual record starts after record_len(u32) + crc32(u32) fields.
@@ -36,7 +37,7 @@ std::string_view wal_entry::encode(core::growable_buffer &buffer) const noexcept
   auto *cursor = buf;
   std::memcpy(cursor, &record_len, sizeof(record_len));
   cursor += sizeof(record_len);
-  cursor += sizeof(std::uint32_t);  // Skip CRC32 checksum. It is calculated when buffer is complete.
+  cursor += sizeof(std::uint32_t);
   std::memcpy(cursor, &operation_, sizeof(operation_));
   cursor += sizeof(operation_);
   std::memcpy(cursor, &sequence_, sizeof(sequence_));
@@ -203,8 +204,11 @@ std::expected<wal_reader, core::status> wal_reader::open(std::filesystem::path p
     return core::unexpected(core::status_code::eof);
   }
 
+  char *wal_buffer_begin = wal_buffer.extend(*file_size);
+  FR_VERIFY(wal_buffer_begin != nullptr);
+
   std::uint64_t bytes_read_total = 0;
-  while (bytes_read_total < file_size.value()) {
+  while (bytes_read_total < *file_size) {
     auto bytes_read = file->read(wal_buffer.bytes().subspan(bytes_read_total, file_size.value() - bytes_read_total), bytes_read_total);
     if (!bytes_read) {
       return core::unexpected(bytes_read.error());
