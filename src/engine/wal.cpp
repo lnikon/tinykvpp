@@ -204,8 +204,8 @@ std::expected<wal_reader, core::status> wal_reader::open(std::filesystem::path p
     return core::unexpected(core::status_code::eof);
   }
 
-  char *wal_buffer_begin = wal_buffer.extend(*file_size);
-  FR_VERIFY(wal_buffer_begin != nullptr);
+  const char *const ptr = wal_buffer.extend(*file_size);
+  FR_VERIFY(ptr != nullptr);
 
   std::uint64_t bytes_read_total = 0;
   while (bytes_read_total < *file_size) {

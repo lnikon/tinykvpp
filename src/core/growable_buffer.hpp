@@ -29,7 +29,7 @@ class growable_buffer final {
   // May invalidate existing pointers.
   [[nodiscard]] char *extend(std::uint64_t count) noexcept;
 
-  // Resets the size. Does not free the memory.
+  // Reset the size. Do not free the memory.
   void clear() noexcept;
 
   // Free the memory. Reset the buffer state.
@@ -37,7 +37,6 @@ class growable_buffer final {
 
   // Returns internal buffer as a span.
   [[nodiscard]] std::span<char> bytes() noexcept;
-  [[nodiscard]] std::span<const char> bytes() const noexcept;
 };
 
 }  // namespace frankie::core
