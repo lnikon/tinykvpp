@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <expected>
 #include <span>
+
 #include "core/status.hpp"
 
 namespace frankie::core {

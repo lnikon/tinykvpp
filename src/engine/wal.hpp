@@ -12,7 +12,6 @@
 namespace frankie::engine {
 
 // Operation on an entry which has side effects.
-// No point in putting 'get' here.
 enum class wal_operation : std::uint8_t {
   put,
   del,

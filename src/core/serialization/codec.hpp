@@ -38,8 +38,7 @@ inline std::size_t encode_varint(std::uint64_t value, std::span<std::byte> out) 
   return count;
 }
 
-[[nodiscard]] inline std::optional<std::uint64_t> decode_varint(std::span<const std::byte> input,
-                                                                std::size_t &pos) noexcept {
+[[nodiscard]] inline std::optional<std::uint64_t> decode_varint(std::span<const std::byte> input, std::size_t &pos) noexcept {
   std::uint64_t result{0};
   std::size_t shift{0};
   for (std::size_t i = 0; i < kMaxVarintBytes; i++) {

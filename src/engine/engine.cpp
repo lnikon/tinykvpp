@@ -20,14 +20,6 @@ std::expected<engine, core::status> engine::create(core::config config) noexcept
   {
     auto reader_or = wal_reader::open(config.wal_path_, *wal_buffer_or);
     if (!reader_or) {
-      // status_code::not_found = no WAL on disk yet. Should happen on first start.
-      // status_code::eof = WAL exists but is empty e.g. no put was executed.
-      // Both are clean start cases.
-      // Anything else is a real failure that.
-      // TODO(lnikon): Two options exist here:
-      // (1) Stop processing entries. Retrun the status. Creator of engine should decide whether to continue or not.
-      // (2) Skip faulty records.
-      // Both options can be configurable. Will go by (1) for now.
       if (reader_or.error().code_ != core::status_code::not_found && reader_or.error().code_ != core::status_code::eof) [[unlikely]] {
         std::println("engine::create: failed to open WAL reader. path={}, status={}", config.wal_path_.c_str(),
                      core::to_cstring(reader_or.error().code_));

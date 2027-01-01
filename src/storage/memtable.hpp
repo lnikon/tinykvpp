@@ -37,7 +37,7 @@ class memtable final {
   std::uint64_t max_sequence_{std::numeric_limits<std::uint64_t>::min()};
 
  public:
-  using iterator = typename skiplist<internal_key_comparator>::iterator;
+  using iterator = skiplist<internal_key_comparator>::iterator;
 
   memtable() = default;
   memtable(const memtable &) = delete;

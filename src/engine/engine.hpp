@@ -11,13 +11,10 @@
 
 namespace frankie::engine {
 
-// Memtable + WAL only: all data lives in memory and the WAL is never truncated.
-// Flushing to SSTables returns once they can be read back (see ROADMAP.md).
 class engine final {
   core::config config_;
   storage::memtable memtable_active_;
 
-  // TODO(lnikon) Restored from manifest.
   std::uint64_t sequence_{0};
   wal_writer wal_;
 
@@ -37,7 +34,7 @@ class engine final {
 
   [[nodiscard]] std::expected<void, core::status> del(std::string_view key) noexcept;
 
-  // TODO(lnikon): Interface tdb. Needs memtable iterator. Should search in both active and immutable?
+  // TODO(lnikon): Interface TDB. Needs memtable iterator. Should search in both active and immutable?
   void scan(std::string_view range_start_key, std::string_view range_end_key) noexcept;
 
  private:

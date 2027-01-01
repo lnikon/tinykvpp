@@ -69,7 +69,7 @@ struct [[nodiscard("status can not be discarded")]] status final {
   [[nodiscard]] constexpr explicit operator bool() const noexcept { return ok(); }
 };
 
-// Verifications that status is a simple class.
+// Verify that status is a simple class.
 static_assert(sizeof(status) <= 16, "status should fit into two registers");
 static_assert(std::is_trivially_copyable_v<status>, "status must be trivially copyable to pass by value cheaply");
 
